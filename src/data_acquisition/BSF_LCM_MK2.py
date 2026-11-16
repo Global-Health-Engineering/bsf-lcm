@@ -6,14 +6,14 @@ import os
 from datetime import datetime
 
 # === SAVE PICTURES ===
-save_pictures = True  # Set to True to save original, grayscale, and annotated images, False to skip saving
+
+save_pictures = False  # Set to True to save original, grayscale, and annotated images, False to skip saving
 if save_pictures:
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
 
     folder = os.path.dirname(os.path.abspath(__file__))
     main_folder = os.path.join(folder, "all_pictures")
     os.makedirs(main_folder, exist_ok=True)
-
 
     save_folder = f"pictures_{timestamp}"
     save_folder = os.path.join(main_folder, save_folder)
@@ -28,8 +28,7 @@ if save_pictures:
 
     saved_frame_index = 0
 
-
-print(f"Saving pictures in: {save_folder}")
+    print(f"Saving pictures in: {save_folder}")
 
 # === Camera Setup ===
 picam2 = Picamera2()
@@ -152,11 +151,9 @@ try:
         frame = cv2.convertScaleAbs(frame, alpha=multiplier, beta=scalar) # apply brightness/contrast adjustments
         gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY) # convert to grayscale for processing
 
-        # Save original and grayscale images
-        if save_pictures:
-            filename = f"frame_{saved_frame_index:06d}.jpg"
-            cv2.imwrite(os.path.join(original_folder, filename), frame)
-            cv2.imwrite(os.path.join(grayscale_folder, filename), gray)
+        # setting save_the_image to False at the start of each loop iteration
+        save_the_image = False
+
 
         # Frame differencing
         diff = cv2.subtract(gray, prev_gray)
@@ -182,6 +179,7 @@ try:
                 if maintenance:
                     cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 0, 255), 2)
                 cx = x + w // 2 # center x-coordinate of the bounding rectangle
+                save_the_image = True # flag to save the image if a valid contour is detected
 
                 # check if this might be an already counted larva
                 found = any(cx - delta <= val <= cx + delta for val in (memory_current + memory_past))
@@ -198,7 +196,9 @@ try:
                 #reset the counter and last_count_time
                 counter = 0
                 last_count_time = time.monotonic()
-                print("Counter reset by long press")
+                # Now this is actually exiting
+                # print("Counter reset by long press")
+                print("Exiting by long press")
                 # Prevent repeated resets while still holding
                 press_active = False
                 press_start_time = None
@@ -209,7 +209,7 @@ try:
         if press_active and press_start_time is not None:
             held = time.monotonic() - press_start_time
             prog = min(held / LONG_PRESS_SECONDS, 1.0)
-            hold_text = f"Hold to reset: {int(prog * 100)}%"
+            hold_text = f"Hold to exit : {int(prog * 100)}%"
 
         # === Exit hold detection (only relevant in black screen) ===
         exit_hold_text = None
@@ -234,9 +234,13 @@ try:
             cv2.putText(frame, f"Count: {counter}", (30, 50),
                         cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2)
 
+            # Save original and grayscale images
+            if save_pictures and save_the_image:
+                filename = f"frame_{saved_frame_index:06d}.jpg"
+                cv2.imwrite(os.path.join(original_folder, filename), frame)
+                cv2.imwrite(os.path.join(grayscale_folder, filename), gray)
 
             # Save annotated image
-            if save_pictures:
                 cv2.imwrite(os.path.join(annotated_folder, filename), frame)
                 saved_frame_index += 1  # increment saved frame index for next iteration
 
