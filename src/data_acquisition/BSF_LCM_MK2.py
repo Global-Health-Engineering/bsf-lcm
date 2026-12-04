@@ -34,8 +34,15 @@ if save_pictures:
 picam2 = Picamera2()
 config = picam2.create_preview_configuration(main={"size": (3280, 1300), "format": "RGB888"}) # image format and resolution
 picam2.configure(config)
+picam2.set_controls({"ExposureTime": 2000, "AnalogueGain": 2.0})
 picam2.start()
-time.sleep(1)  # Allow camera to warm up
+time.sleep(2)  # Allow camera to warm up
+
+# check camera settings
+metadata = picam2.capture_metadata()
+
+print("Exposure:", metadata["ExposureTime"], "µs")
+print("Analogue gain:", metadata["AnalogueGain"])
 
 # === Parameters ===
 counter = 0
@@ -75,7 +82,8 @@ exit_btn = None  # (x1, y1, x2, y2)
 # =========================================
 
 # === DISPLAY MODE ===
-maintenance = True  # True: show Live + Binary | False: show fullscreen black count screen
+maintenance = False  # True: show Live + Binary | False: show fullscreen black count screen
+pictures_for_test = True # Test mode, to save images for analysis, independent of all the steps
 # ====================
 
 # FPS shown on the black screen (updates once per second)
@@ -143,8 +151,43 @@ else:
     # Borderless fullscreen (where supported by your window manager)
     cv2.setWindowProperty("Count", cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
 
+# === PICTURE TEST MODE ===
+if pictures_for_test:
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    folder = os.path.dirname(os.path.abspath(__file__))
+    save_folder = os.path.join(folder, "pictures_to_test", f"test_{timestamp}")
+    os.makedirs(save_folder, exist_ok=True)
+
+    saved_frame_index = 0
+
+    print(f"Saving images in: {save_folder}")
+
 try:
     while True:
+
+        # PICTURE TEST MODE
+        # ==========================================
+        if pictures_for_test:
+
+            frame = picam2.capture_array()
+
+            # Save original image
+            filename = f"frame_{saved_frame_index:06d}.jpg"
+            cv2.imwrite(os.path.join(save_folder, filename), frame)
+
+            saved_frame_index += 1
+
+            # Display live camera feed
+            preview = cv2.resize(frame, (960, 540))
+            cv2.imshow("Camera", preview)
+
+            # Press q to quit
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+
+            continue
+
         loop_start = time.perf_counter()  # === FPS CAP ===
 
         frame = picam2.capture_array() # capture a frame from the camera
@@ -235,7 +278,7 @@ try:
                         cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2)
 
             # Save original and grayscale images
-            if save_pictures and save_the_image:
+            if save_pictures: # put again !!!! and save_the_image
                 filename = f"frame_{saved_frame_index:06d}.jpg"
                 cv2.imwrite(os.path.join(original_folder, filename), frame)
                 cv2.imwrite(os.path.join(grayscale_folder, filename), gray)
