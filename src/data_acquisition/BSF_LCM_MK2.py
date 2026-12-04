@@ -34,6 +34,7 @@ if save_pictures:
 picam2 = Picamera2()
 config = picam2.create_preview_configuration(main={"size": (3280, 1300), "format": "RGB888"}) # image format and resolution
 picam2.configure(config)
+picam2.set_controls({"ExposureTime": 2000, "AnalogueGain": 2.0})
 picam2.start()
 time.sleep(2)  # Allow camera to warm up
 
@@ -164,6 +165,29 @@ if pictures_for_test:
 
 try:
     while True:
+
+        # PICTURE TEST MODE
+        # ==========================================
+        if pictures_for_test:
+
+            frame = picam2.capture_array()
+
+            # Save original image
+            filename = f"frame_{saved_frame_index:06d}.jpg"
+            cv2.imwrite(os.path.join(save_folder, filename), frame)
+
+            saved_frame_index += 1
+
+            # Display live camera feed
+            preview = cv2.resize(frame, (960, 540))
+            cv2.imshow("Camera", preview)
+
+            # Press q to quit
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+
+            continue
+
         loop_start = time.perf_counter()  # === FPS CAP ===
 
         frame = picam2.capture_array() # capture a frame from the camera
@@ -181,10 +205,6 @@ try:
         binary = cv2.dilate(binary, None, iterations=3)
 
         contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-        # saving pictures
-        filename = f"frame_{saved_frame_index:06d}.jpg"
-        cv2.imwrite(os.path.join(save_folder, filename), frame)
 
         # Only draw overlays on the frame when in maintenance mode
         if maintenance:
