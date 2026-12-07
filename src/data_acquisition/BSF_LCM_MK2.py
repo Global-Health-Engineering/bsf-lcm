@@ -5,44 +5,13 @@ from picamera2 import Picamera2
 import os
 from datetime import datetime
 
-# === SAVE PICTURES ===
-
-save_pictures = False  # Set to True to save original, grayscale, and annotated images, False to skip saving
-if save_pictures:
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-
-    folder = os.path.dirname(os.path.abspath(__file__))
-    main_folder = os.path.join(folder, "all_pictures")
-    os.makedirs(main_folder, exist_ok=True)
-
-    save_folder = f"pictures_{timestamp}"
-    save_folder = os.path.join(main_folder, save_folder)
-
-    original_folder = os.path.join(save_folder, "original")
-    grayscale_folder = os.path.join(save_folder, "grayscale")
-    annotated_folder = os.path.join(save_folder, "annotated")
-
-    os.makedirs(original_folder, exist_ok=True)
-    os.makedirs(grayscale_folder, exist_ok=True)
-    os.makedirs(annotated_folder, exist_ok=True)
-
-    saved_frame_index = 0
-
-    print(f"Saving pictures in: {save_folder}")
-
 # === Camera Setup ===
 picam2 = Picamera2()
 config = picam2.create_preview_configuration(main={"size": (3280, 1300), "format": "RGB888"}) # image format and resolution
 picam2.configure(config)
-picam2.set_controls({"ExposureTime": 2000, "AnalogueGain": 2.0})
 picam2.start()
 time.sleep(2)  # Allow camera to warm up
 
-# check camera settings
-metadata = picam2.capture_metadata()
-
-print("Exposure:", metadata["ExposureTime"], "µs")
-print("Analogue gain:", metadata["AnalogueGain"])
 
 # === Parameters ===
 counter = 0
@@ -60,6 +29,43 @@ memory_current = []
 memory_past = []
 
 kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+
+# === TRYING TO IMPROVE THE ALGO WITH THE OPTIONS ===
+# === FRASS ===
+dilatation = True # Set to True to apply dilation, False to skip it
+contour_stable = False # Set to True to only count stable contours, False to count all contours
+# === SMALL LARVAE ===
+small_larvae = False # Set to True to detect small larvae, False to skip them
+if small_larvae: # try different values
+    min_brightness = 5 # lower the minimum brightness for small larvae detection
+    min_Area = 500 # lower the minimum area for small larvae detection
+# === CLOSE LARVAE ===
+tracking_line = False # Set to True to use a tracking line, False to skip it
+
+
+# === SAVE PICTURES ===
+
+save_pictures = True  # Set to True to save annotated images, False to skip saving
+if save_pictures:
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    folder = os.path.dirname(os.path.abspath(__file__))
+    main_folder = os.path.join(folder, "all_pictures")
+    os.makedirs(main_folder, exist_ok=True)
+
+    save_folder = f"pictures_{timestamp}"
+    save_folder = os.path.join(main_folder, save_folder)
+
+    annotated_folder = os.path.join(save_folder, "annotated")
+    os.makedirs(annotated_folder, exist_ok=True)
+
+    if contour_stable:
+        annotated_with_stable_contours_folder = os.path.join(save_folder, "annotated_with_stable_contours")
+        os.makedirs(annotated_with_stable_contours_folder, exist_ok=True)
+
+    saved_frame_index = 0
+
+    print(f"Saving pictures in: {save_folder}")
 
 # === FPS CAP ===
 TARGET_FPS = 16
@@ -82,8 +88,8 @@ exit_btn = None  # (x1, y1, x2, y2)
 # =========================================
 
 # === DISPLAY MODE ===
-maintenance = False  # True: show Live + Binary | False: show fullscreen black count screen
-pictures_for_test = True # Test mode, to save images for analysis, independent of all the steps
+maintenance = True  # True: show Live + Binary | False: show fullscreen black count screen
+pictures_for_test = False  # Test mode, to save images for analysis, independent of all the steps. ONLY USE WHEN ACCESS TO A KEYBOARD IS AVAILABLE!
 # ====================
 
 # FPS shown on the black screen (updates once per second)
@@ -202,13 +208,45 @@ try:
         diff = cv2.subtract(gray, prev_gray)
         _, binary = cv2.threshold(diff, min_brightness, 255, cv2.THRESH_BINARY)
         binary = cv2.erode(binary, kernel, iterations=1)
-        binary = cv2.dilate(binary, None, iterations=3)
+        if dilatation:
+            binary = cv2.dilate(binary, None, iterations=3) # dilation iterations : change to 1, 2, 3, 4, 5 to see the effect
 
         contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        all_contours = contours.copy()  # make a copy of all contours
 
         # Only draw overlays on the frame when in maintenance mode
         if maintenance:
             cv2.drawContours(frame, contours, -1, (0, 255, 0), 3)
+
+        if contour_stable:
+            frame_approx = frame.copy()
+            stable_contours = []
+            for contour in contours:
+
+                # Calculate original perimeter
+                perimeter = cv2.arcLength(contour, True)
+
+                # Simplify contour
+                epsilon = 0.02 * perimeter # the approximation accuracy (x% of the original perimeter : try 0.01, 0.02, 0.05)
+                approx = cv2.approxPolyDP(contour, epsilon, True)
+
+                # Calculate simplified perimeter
+                approx_perimeter = cv2.arcLength(approx, True)
+
+                # Calculate roughness
+                roughness = perimeter / approx_perimeter
+
+                print(f"Object detected has a contour roughness: {roughness}")
+
+                if maintenance:
+                    cv2.drawContours(frame_approx, [approx], -1, (0, 0, 255), 3) # draw the simplified contour in red
+                    cv2.putText(frame_approx, f"Roughness: {roughness:.2f}", (10, 30),
+                                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+
+                if roughness <= 1.2: # threshold for roughness (try 1.1, 1.2, 1.3, 1.4)
+                    stable_contours.append(contour) # add the contour to the list of stable contours
+
+            contours = stable_contours # replace the original contours with the stable ones
 
 
         for cnt in contours:
@@ -278,13 +316,13 @@ try:
                         cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2)
 
             # Save original and grayscale images
-            if save_pictures: # put again !!!! and save_the_image
+            if save_pictures: # and save_the_image: if I want to save only when a valid contour is detected, uncomment this
                 filename = f"frame_{saved_frame_index:06d}.jpg"
-                cv2.imwrite(os.path.join(original_folder, filename), frame)
-                cv2.imwrite(os.path.join(grayscale_folder, filename), gray)
 
-            # Save annotated image
+            # Save annotated image and optionally the one with stable contours
                 cv2.imwrite(os.path.join(annotated_folder, filename), frame)
+                if contour_stable:
+                    cv2.imwrite(os.path.join(annotated_with_stable_contours_folder, filename), frame_approx)
                 saved_frame_index += 1  # increment saved frame index for next iteration
 
 
