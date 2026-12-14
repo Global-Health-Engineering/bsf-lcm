@@ -35,7 +35,7 @@ kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
 dilatation = True # Set to True to apply dilation, False to skip it
 contour_stable = False # Set to True to only count stable contours, False to count all contours
 # === SMALL LARVAE ===
-small_larvae = False # Set to True to detect small larvae, False to skip them
+small_larvae = True # Set to True to detect small larvae, False to skip them
 if small_larvae: # try different values
     min_brightness = 5 # lower the minimum brightness for small larvae detection
     min_Area = 500 # lower the minimum area for small larvae detection
@@ -212,7 +212,7 @@ try:
             binary = cv2.dilate(binary, None, iterations=3) # dilation iterations : change to 1, 2, 3, 4, 5 to see the effect
 
         contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        all_contours = contours.copy()  # make a copy of all contours
+        # all_contours = contours.copy()  # make a copy of all contours. FIX THIS!
 
         # Only draw overlays on the frame when in maintenance mode
         if maintenance:
